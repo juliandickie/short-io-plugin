@@ -2,7 +2,7 @@
 
 1. `npm test` green (`node --test test/*.test.js`), `claude plugin validate .` passes.
 2. Re-run the install hook cold against the real data dir (`rm -rf` the data dir's
-   `node_modules` first) and confirm one install line then silence on the second run.
+   `mcp-remote-<version>` folder first) and confirm one install line then silence on the second run.
 3. Bump the four version copies together - `.claude-plugin/plugin.json`,
    `.claude-plugin/marketplace.json` (both the metadata version and the plugin entry's),
    `package.json`, `CHANGELOG.md` (move the unreleased section under the version and date).

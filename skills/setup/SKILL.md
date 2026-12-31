@@ -160,7 +160,8 @@ of that one account.
 | Message | What it actually means |
 |---|---|
 | `Unauthorized: No API key provided` | The header was malformed or the value was empty. The key itself may be fine. Check for a `Bearer ` prefix, which Short.io refuses, and for an empty config value. |
-| `mcp-remote is not installed` | The SessionStart hook has not run or failed. Run `scripts/install-deps.sh` from the plugin directory, then restart. |
+| `mcp-remote is not installed` | The install was tried and failed. Read `install.log` in the plugin data folder the message names, check the network and npm, then open a new session. |
+| `Connection closed` or `Rate limit exceeded` when a session starts | Short.io allows 30 requests a minute on the hosted endpoint, and six or seven sessions starting in the same minute use them up. Wait a minute, then reconnect the server from `/mcp` or open a new session. The CLI has its own limit and keeps working. |
 | A message about a `pk_` key | A public key was supplied. Create a secret key with the "Public key" toggle OFF. |
 | `no API key configured` | None of the four sources answered. Re-check step 2, then re-run `whoami`. |
 | `... is set ... while ... has [accounts.*] sections` | A key is in the plugin settings field or the environment beside named accounts. Move it into an `[accounts.<name>]` section, then reinstall the plugin with `--keep-data` (section 3, step 8), because a blank field is not cleared. The message names the variable, never its value. |
