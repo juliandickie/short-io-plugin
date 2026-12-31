@@ -48,7 +48,7 @@ const base = (over = {}) => {
       write: async (p, text, opts) => { writes.push({ p, text, opts }); ops.push('write'); },
       mkdirp: async () => {}, chmodImpl: async (p, mode) => { chmods.push({ p, mode }); },
       rmImpl: async (p, opts) => { rms.push({ p, opts }); ops.push('rm'); },
-      exists: (p) => !p.endsWith('.install.lock'), spawnImpl, stderr: { write: (s) => errs.push(s) }, execPath: '/usr/bin/node', onSignal: () => {}, pid: PID,
+      exists: () => true, spawnImpl, stderr: { write: (s) => errs.push(s) }, execPath: '/usr/bin/node', onSignal: () => {}, pid: PID,
       ...over,
     },
     writes, chmods, errs, spawned, rms, ops,
@@ -56,7 +56,7 @@ const base = (over = {}) => {
 };
 
 test('proxyPath and buildArgv', () => {
-  assert.equal(proxyPath('/data'), '/data/node_modules/mcp-remote/dist/proxy.js');
+  assert.match(proxyPath('/data'), /^\/data\/mcp-remote-\d+\.\d+\.\d+\/node_modules\/mcp-remote\/dist\/proxy\.js$/);
   assert.equal(MCP_URL, 'https://ai-assistant.short.io/mcp');
   assert.equal(HEADER_FILE_PREFIX, 'mcp-remote');
   assert.equal(headerFileName(4242), 'mcp-remote-4242.headers');

@@ -63,14 +63,17 @@ keys, which would reverse the rule that any setting beside named accounts is an 
 
 ## 2027-01-01 - fixed, unreleased - first session after install shows the bridge as closed
 
-Closes the 2026-09-16 entry. When `mcp-remote` is missing or an install is under way, `run-mcp.mjs`
-runs `install-deps.sh` itself and then continues. That script takes a lock, so the hook and any
-number of bridges install once between them. A lock older than two minutes belongs to a killed
-install, and the next run replaces it. `test/install.test.js` plays the first session with the real
-hook and launcher and a slow stand-in for npm.
+Closes the 2026-09-16 entry. When `mcp-remote` is missing, `run-mcp.mjs` runs `install-deps.sh`
+itself and then continues. The hook and any number of bridges can run that script at once. Each
+installs into a temporary folder and renames it to `mcp-remote-<version>`, which either works
+completely or finds a complete copy already there. `test/install.test.js` plays the first session
+with the real hook and launcher and a slow stand-in for npm.
 
-One case is left. When an update raises the pinned `mcp-remote` version, a bridge can start on the
-old copy just as the hook takes the lock to replace it.
+A lock was tried first and dropped. Review found it could loop for ever on a lock it could not
+remove, let several installs run after a killed one, and start a half-unpacked copy.
+
+The folder that 0.2.2 and earlier used, `node_modules` in the plugin data folder, is left in place,
+because an older session may still be running from it.
 
 ## 2027-01-01 - fixed, unreleased - killed sessions left the key on disk
 
@@ -82,10 +85,11 @@ start removes any older than that. Check this again when the pin moves.
 
 ## 2027-01-01 - open - many sessions in one minute hit the hosted rate limit
 
-`Connection closed` has a second cause, and in the saved logs it is the only one. Of 718 bridge
-starts from 2026-11-30 to 2027-01-01 on the maintainer's machine, 15 failed, and all 15 were
-Short.io's `429 Rate limit exceeded, retry in N seconds` (N was 11 to 43). They fell in four
-separate minutes. In the busiest, 7 bridges connected and 8 were refused. None was the install race.
+`Connection closed` has a second cause, and it is behind almost every failure in the saved logs. From
+2026-11-30 to 2027-01-01 the maintainer's machine logged 718 bridge starts, not counting 76 from
+another tool's scheduled jobs that replace the server command. Of the 718, 16 failed. One timed out,
+and 15 were Short.io's `429 Rate limit exceeded, retry in N seconds`. Those 15 fell in four separate
+minutes. In the busiest, 7 bridges connected and 8 were refused. None of the 16 was the install race.
 
 Claude Code allows 30 seconds for a connection and restarts the bridge once, at once, so the restart
 meets the same limit. Workaround - wait a minute and reconnect from `/mcp`. Possible fix, not built -

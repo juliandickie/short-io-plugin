@@ -3,8 +3,13 @@
 ## Unreleased
 
 Fixed - the first session after an install showed the bridge as "Connection closed", because it
-started before the SessionStart hook had installed `mcp-remote`. The bridge now waits for that
-install, or runs it, and installs take turns.
+started before the SessionStart hook had installed `mcp-remote`. The bridge now installs
+it when it is missing. Runs may overlap safely, because each installs into a folder of its own and
+moves it into place in one step.
+
+Changed - `mcp-remote` now sits in a folder named for its version, so an update never replaces files
+a running bridge is using. The old `node_modules` folder in the plugin data folder is no longer used
+and can be deleted once every older session has closed.
 
 Fixed - every session that was killed left its key in a plain-text header file in the plugin data
 folder. The file is now removed a minute after the bridge starts, and each start removes any older

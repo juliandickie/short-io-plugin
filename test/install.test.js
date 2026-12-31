@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, utimes, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,12 +12,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WANT = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).shortIoPlugin.mcpRemoteVersion;
 
 // Unpacks in the wrong order for a careless reader - proxy.js lands well before the chunk it
-// imports, as a real install can. Prints to stdout, which would corrupt the MCP channel.
+// imports, as a real install can. Anything that looks before the end sees a broken copy. Prints to stdout, which would corrupt the MCP channel.
 const NPM = `#!/bin/sh
 echo "npm says hello"
 echo run >> "$NPM_LOG"
 [ -n "$SHORT_IO_API_KEY" ] && echo "KEY REACHED NPM" >> "$NPM_LOG"
-[ -n "$NPM_FAIL" ] && exit 1
+if [ -n "$NPM_FAIL" ]; then echo "npm broke" >&2; exit 1; fi
 d="$3/node_modules/mcp-remote"; mkdir -p "$d/dist"
 printf '{ "name": "mcp-remote", "version": "${WANT}", "type": "module" }' > "$d/package.json"
 echo 'import { readFileSync } from "node:fs"; import { said } from "./chunk.js"; readFileSync(process.argv.at(-1)); console.log(said);' > "$d/dist/proxy.js"
@@ -44,51 +44,57 @@ async function world(t) {
     p.on('close', (code) => done({ code, out, err }));
   });
   return {
-    data, lock: path.join(data, '.install.lock'),
+    data, run,
     hook: (over) => run(path.join(ROOT, 'scripts', 'install-deps.sh'), [], over),
     bridge: (over) => run(process.execPath, [path.join(ROOT, 'scripts', 'run-mcp.mjs')], { SHORT_IO_API_KEY: 'sk_TEST', ...over }),
     npmLog: () => readFile(log, 'utf8').catch(() => ''),
   };
 }
 
-test('the first session connects - the bridge waits for the hook, and npm runs once', async (t) => {
+const leftovers = async (dir) => (await readdir(dir)).filter((n) => n.startsWith('.install-') || n.endsWith('.headers'));
+
+test('the first session connects - the hook and several bridges start together', async (t) => {
   const w = await world(t);
-  const [hook, first, second] = await Promise.all([w.hook(), w.bridge(), w.bridge()]);
+  const [hook, ...bridges] = await Promise.all([w.hook(), ...Array.from({ length: 6 }, () => w.bridge())]);
   assert.equal(hook.code, 0);
-  for (const b of [first, second]) {
+  for (const b of bridges) {
     assert.equal(b.code, 0, b.err);
     assert.equal(b.out, 'bridge up\n', 'stdout is the MCP channel and carries nothing else');
   }
-  assert.equal(await w.npmLog(), 'run\n');
-  assert.deepEqual((await readdir(w.data)).filter((n) => /lock|headers/.test(n)), []);
+  assert.doesNotMatch(await w.npmLog(), /KEY/, 'the key must not reach npm');
+  assert.deepEqual(await leftovers(w.data), []);
+  assert.equal((await w.hook()).out, '', 'a later session installs nothing');
 });
 
-test('the bridge installs mcp-remote itself when the hook never ran', async (t) => {
-  const w = await world(t);
-  const b = await w.bridge();
-  assert.equal(b.code, 0, b.err);
-  assert.equal(b.out, 'bridge up\n');
-  assert.equal(await w.npmLog(), 'run\n', 'the key must not reach npm');
-});
-
-test('a failed install still exits 2 with the hint, and leaves no lock', async (t) => {
+test('a failed install exits 2 with the reason and a repair command that works', async (t) => {
   const w = await world(t);
   const b = await w.bridge({ NPM_FAIL: '1' });
   assert.equal(b.code, 2);
   assert.match(b.err, /mcp-remote is not installed/);
-  await assert.rejects(stat(w.lock));
+  assert.match(await readFile(path.join(w.data, 'install.log'), 'utf8'), /npm broke/);
+  assert.deepEqual(await leftovers(w.data), []);
+  const repair = b.err.match(/or run: (.*)\n/)[1];
+  await w.run('bash', ['-c', repair], { CLAUDE_PLUGIN_ROOT: '', SHORT_IO_PLUGIN_DATA: '' });
+  assert.equal((await w.bridge()).code, 0);
 });
 
-test('a lock left by a killed install is taken over, and the half-unpacked copy replaced', async (t) => {
+test('a data folder that cannot be written is named at once', async (t) => {
   const w = await world(t);
-  await w.hook();
-  await rm(path.join(w.data, 'node_modules', 'mcp-remote', 'dist', 'chunk.js'));
-  await mkdir(w.lock);
-  const old = new Date(Date.now() - 5 * 60 * 1000);
-  await utimes(w.lock, old, old);
+  await writeFile(w.data, 'a file where the folder should be');
   const b = await w.bridge();
-  assert.equal(b.code, 0, b.err);
-  assert.equal(await w.npmLog(), 'run\nrun\n');
+  assert.equal(b.code, 2);
+  assert.match(b.err, /cannot write to/);
+  assert.equal(await w.npmLog(), '');
+});
+
+test('the next install clears what a killed one left behind', async (t) => {
+  const w = await world(t);
+  const old = path.join(w.data, '.install-killed');
+  await mkdir(path.join(old, 'node_modules'), { recursive: true });
+  const when = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  await utimes(old, when, when);
+  assert.equal((await w.bridge()).code, 0);
+  assert.deepEqual(await leftovers(w.data), []);
 });
 
 test('each start removes header files left by killed sessions, and keeps a fresh one', async (t) => {

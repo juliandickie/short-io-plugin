@@ -12,7 +12,7 @@
 // environment. The name carries this process's pid, so two bridges starting at once (two
 // sessions, or a desktop and a terminal one) never share or overwrite each other's file.
 import { writeFile, mkdir, chmod, rm, readdir, stat } from 'node:fs/promises';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +28,11 @@ export function headerFileName(pid) { return `${HEADER_FILE_PREFIX}-${pid}.heade
 // the header file, so none of these have any business in its environment.
 export { SECRET_ENV };
 
-export function proxyPath(dir) { return path.join(dir, 'node_modules', 'mcp-remote', 'dist', 'proxy.js'); }
+const INSTALLER = fileURLToPath(new URL('./install-deps.sh', import.meta.url));
+const { mcpRemoteVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).shortIoPlugin;
+
+// install-deps.sh puts each version in a folder of its own, in one step.
+export function proxyPath(dir) { return path.join(dir, `mcp-remote-${mcpRemoteVersion}`, 'node_modules', 'mcp-remote', 'dist', 'proxy.js'); }
 
 export function buildArgv({ proxy, headerFile }) {
   const args = [proxy, MCP_URL, '--transport', 'http-only'];
@@ -54,12 +58,12 @@ export async function sweepHeaderFiles(dir) {
   }
 }
 
-// The first session after an install starts this launcher and the SessionStart hook together.
-// Runs the hook's own script, which waits for an install already under way. Its output goes to
-// stderr, because stdout is the MCP channel.
+// The first session after an install starts this launcher and the SessionStart hook together, so
+// mcp-remote may not be there yet. Runs the hook's own script, which is safe beside the hook's
+// run. Its output goes to stderr, because stdout is the MCP channel.
 export function installBridge(env) {
   return new Promise((done) => {
-    const p = spawn('bash', [path.join(env.CLAUDE_PLUGIN_ROOT ?? '', 'scripts', 'install-deps.sh')], { stdio: ['ignore', 2, 2], env: childEnv(env) });
+    const p = spawn('bash', [INSTALLER], { stdio: ['ignore', 2, 2], env: childEnv(env) });
     p.on('exit', done);
     p.on('error', done);   // no bash - the check after this call reports the missing install
   });
@@ -72,9 +76,9 @@ export async function main({
 } = {}) {
   const dir = dataDir({ env });
   const proxy = proxyPath(dir);
-  if (!exists(proxy) || exists(path.join(dir, '.install.lock'))) await install(env);
+  if (!exists(proxy)) await install(env);
   if (!exists(proxy)) {
-    stderr.write(`short-io: mcp-remote is not installed in ${dir}. The install failed, see install.log there. Check the network and npm, then open a new session or run: "${env.CLAUDE_PLUGIN_ROOT ?? '<plugin root>'}/scripts/install-deps.sh"\n`);
+    stderr.write(`short-io: mcp-remote is not installed in ${dir}. The install was tried and failed, see install.log there. Check the network and npm, then open a new session or run: SHORT_IO_PLUGIN_DATA="${dir}" "${INSTALLER}"\n`);
     return 2;
   }
   let key = null;
