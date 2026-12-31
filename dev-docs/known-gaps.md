@@ -61,7 +61,7 @@ reinstall with `--keep-data` cleared it. The docs and the error message now give
 Possible plugin-side fix, not taken - ignore a settings key that equals one of the named accounts'
 keys, which would reverse the rule that any setting beside named accounts is an error.
 
-## 2027-01-01 - fixed, unreleased - first session after install shows the bridge as closed
+## 2027-01-01 - fixed in 0.2.3 - first session after install shows the bridge as closed
 
 Closes the 2026-09-16 entry. When `mcp-remote` is missing, `run-mcp.mjs` runs `install-deps.sh`
 itself and then continues. The hook and any number of bridges can run that script at once. Each
@@ -75,7 +75,7 @@ remove, let several installs run after a killed one, and start a half-unpacked c
 The folder that 0.2.2 and earlier used, `node_modules` in the plugin data folder, is left in place,
 because an older session may still be running from it.
 
-## 2027-01-01 - fixed, unreleased - killed sessions left the key on disk
+## 2027-01-01 - fixed in 0.2.3 - killed sessions left the key on disk
 
 The data folder on the maintainer's machine held 326 `mcp-remote-<pid>.headers` files going back to
 2026-10-08, each with a live key in plain text (mode 0600). The launcher removed its file only when

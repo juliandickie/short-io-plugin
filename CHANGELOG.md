@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 - 2027-01-01
 
 Fixed - the first session after an install showed the bridge as "Connection closed", because it
 started before the SessionStart hook had installed `mcp-remote`. The bridge now installs
