@@ -21,11 +21,13 @@ if ! { mkdir -p "$DATA" && TMP="$(mktemp -d "$DATA/.install-XXXXXX")"; } 2>/dev/
   echo "short-io: cannot write to $DATA, so the Short.io MCP bridge is unavailable, the short-io CLI still works" >&2
   exit 0
 fi
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP" "$TMP.damaged"' EXIT
 # Left behind by installs that were killed.
 find "$DATA" -maxdepth 1 -name '.install-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
 printf '{ "name": "short-io-plugin-data", "private": true }\n' > "$TMP/package.json"
 if npm install --prefix "$TMP" --no-audit --no-fund --no-package-lock --ignore-scripts --loglevel=error "mcp-remote@$WANT" >/dev/null 2>"$TMP/install.log"; then
+  # A copy only ever arrives whole, so a folder without proxy.js was damaged later. Move it aside.
+  if [ -d "$DIR" ] && [ ! -f "$PROXY" ]; then mv "$DIR" "$TMP.damaged" 2>/dev/null; fi
   # rename() refuses a folder that is already there, so when another run was first its copy stays.
   node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$TMP" "$DIR" 2>/dev/null \
     && echo "short-io: installed mcp-remote $WANT into the plugin data dir"

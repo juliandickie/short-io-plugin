@@ -87,6 +87,16 @@ test('a data folder that cannot be written is named at once', async (t) => {
   assert.equal(await w.npmLog(), '');
 });
 
+test('a damaged copy is replaced', async (t) => {
+  const w = await world(t);
+  const dist = path.join(w.data, `mcp-remote-${WANT}`, 'node_modules', 'mcp-remote', 'dist');
+  await mkdir(dist, { recursive: true });
+  await writeFile(path.join(dist, 'chunk.js'), 'proxy.js is gone');
+  const b = await w.bridge();
+  assert.equal(b.code, 0, b.err);
+  assert.deepEqual(await leftovers(w.data), []);
+});
+
 test('the next install clears what a killed one left behind', async (t) => {
   const w = await world(t);
   const old = path.join(w.data, '.install-killed');
