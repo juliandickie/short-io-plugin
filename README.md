@@ -264,7 +264,8 @@ The bulk results CSV columns are `row,url,path,action,short_url,id,note`.
 | The MCP tools do not start, with a message about `[accounts.*]` sections and the settings field | A key is in the plugin settings field or the environment beside named accounts. Move it into a section, then reinstall the plugin with `--keep-data`, because a field saved blank is not cleared |
 | `get-domains` does not list a domain you own | The domain belongs to another account, and the MCP tools serve this folder's account only. Use the CLI, or open a session in that account's folder |
 | `No account owns domain` | No configured key can see that domain. The message lists each account and its domains |
-| `mcp-remote is not installed` | The SessionStart hook has not run or failed. Run `scripts/install-deps.sh` from the plugin directory, then restart |
+| `mcp-remote is not installed` | The install was tried and failed. Read `install.log` in the plugin data folder the message names, check the network and npm, then open a new session |
+| `Connection closed` or `Rate limit exceeded` when a session starts | Short.io allows 30 requests a minute on the hosted endpoint, and six or seven sessions starting in the same minute use them up. Wait a minute, then reconnect the server from `/mcp` or open a new session. The CLI has its own limit and keeps working |
 | The MCP tools are missing but the CLI works | Desktop sessions sometimes do not spawn plugin MCP servers. The CLI is the fallback, not a reason to stop |
 | Duplicate `short-io` tools | An MCP server of the same name was added by hand in an earlier session. `claude mcp remove short-io -s user`, and the same at project scope |
 | A config file warning about permissions | The file is readable by other users. `chmod 600 ~/.config/short-io-plugin/config.toml` |

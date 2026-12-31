@@ -60,3 +60,37 @@ JSON object of strings"). A
 reinstall with `--keep-data` cleared it. The docs and the error message now give that step.
 Possible plugin-side fix, not taken - ignore a settings key that equals one of the named accounts'
 keys, which would reverse the rule that any setting beside named accounts is an error.
+
+## 2027-01-01 - fixed, unreleased - first session after install shows the bridge as closed
+
+Closes the 2026-09-16 entry. When `mcp-remote` is missing or an install is under way, `run-mcp.mjs`
+runs `install-deps.sh` itself and then continues. That script takes a lock, so the hook and any
+number of bridges install once between them. A lock older than two minutes belongs to a killed
+install, and the next run replaces it. `test/install.test.js` plays the first session with the real
+hook and launcher and a slow stand-in for npm.
+
+One case is left. When an update raises the pinned `mcp-remote` version, a bridge can start on the
+old copy just as the hook takes the lock to replace it.
+
+## 2027-01-01 - fixed, unreleased - killed sessions left the key on disk
+
+The data folder on the maintainer's machine held 326 `mcp-remote-<pid>.headers` files going back to
+2026-10-08, each with a live key in plain text (mode 0600). The launcher removed its file only when
+`mcp-remote` exited first. `mcp-remote` 0.14.2 reads the file once, at startup (`readHeaderFile`,
+called only while it parses its arguments), so the file is now removed after a minute, and each
+start removes any older than that. Check this again when the pin moves.
+
+## 2027-01-01 - open - many sessions in one minute hit the hosted rate limit
+
+`Connection closed` has a second cause, and in the saved logs it is the only one. Of 718 bridge
+starts from 2026-11-30 to 2027-01-01 on the maintainer's machine, 15 failed, and all 15 were
+Short.io's `429 Rate limit exceeded, retry in N seconds` (N was 11 to 43). They fell in four
+separate minutes. In the busiest, 7 bridges connected and 8 were refused. None was the install race.
+
+Claude Code allows 30 seconds for a connection and restarts the bridge once, at once, so the restart
+meets the same limit. Workaround - wait a minute and reconnect from `/mcp`. Possible fix, not built -
+the launcher holds back the first message, waits the time Short.io asks for when that fits inside the
+30 seconds, and tries again. That means passing all bridge traffic through the launcher instead of
+handing it straight to `mcp-remote`, and it would not help when the wait is longer than the time
+left. Looked at and ruled out - Claude Code's own HTTP client with a `headersHelper`. A plugin's
+helper runs in the plugin's folder, so it could not pick the account from the session's folder.

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Fixed - the first session after an install showed the bridge as "Connection closed", because it
+started before the SessionStart hook had installed `mcp-remote`. The bridge now waits for that
+install, or runs it, and installs take turns.
+
+Fixed - every session that was killed left its key in a plain-text header file in the plugin data
+folder. The file is now removed a minute after the bridge starts, and each start removes any older
+one, so the files that have built up go the next time a bridge starts.
+
+Known - Short.io's 30 requests a minute on the hosted endpoint still refuse some sessions when many
+start in the same minute. The README and the setup skill now say what that looks like.
+
 ## 0.2.2 - 2026-11-09
 
 Changed - the settings error now says to unset a shell variable first, then to reinstall for the

@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resolveBridgeKey } from '../lib/config.mjs';
-import { main, proxyPath, buildArgv, childEnv, MCP_URL, HEADER_FILE_PREFIX, headerFileName, SECRET_ENV } from '../scripts/run-mcp.mjs';
+import { main, proxyPath, buildArgv, childEnv, MCP_URL, HEADER_FILE_PREFIX, HEADER_FILE_MAX_AGE_MS, headerFileName, SECRET_ENV } from '../scripts/run-mcp.mjs';
 
 const PID = 4242;
 const HEADERS = `/data/${headerFileName(PID)}`;
@@ -48,7 +48,7 @@ const base = (over = {}) => {
       write: async (p, text, opts) => { writes.push({ p, text, opts }); ops.push('write'); },
       mkdirp: async () => {}, chmodImpl: async (p, mode) => { chmods.push({ p, mode }); },
       rmImpl: async (p, opts) => { rms.push({ p, opts }); ops.push('rm'); },
-      exists: () => true, spawnImpl, stderr: { write: (s) => errs.push(s) }, execPath: '/usr/bin/node', onSignal: () => {}, pid: PID,
+      exists: (p) => !p.endsWith('.install.lock'), spawnImpl, stderr: { write: (s) => errs.push(s) }, execPath: '/usr/bin/node', onSignal: () => {}, pid: PID,
       ...over,
     },
     writes, chmods, errs, spawned, rms, ops,
@@ -102,6 +102,23 @@ test('the child environment carries no key and no pointer to one', async () => {
   assert.equal(h.deps.env.SHORT_IO_API_KEY, 'SECRET', 'the launcher env must not be mutated');
 });
 
+test('the header file is removed a minute after the start, while the bridge keeps running', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const child = new EventEmitter();
+  child.kill = () => {};
+  const h = base({ spawnImpl: () => child, sweep: async () => {} });
+  const running = main(h.deps);
+  while (h.ops.length < 2) await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  t.mock.timers.tick(HEADER_FILE_MAX_AGE_MS - 1);
+  assert.deepEqual(h.ops, ['rm', 'write']);
+  t.mock.timers.tick(1);
+  assert.deepEqual(h.ops, ['rm', 'write', 'rm']);
+  child.emit('exit', 0);
+  assert.equal(await running, 0);
+  assert.deepEqual(h.ops, ['rm', 'write', 'rm'], 'and not a second time when it exits');
+});
+
 test('the header file is removed before it is written and again when the child exits', async () => {
   const h = base();
   assert.equal(await main(h.deps), 0);
@@ -140,10 +157,12 @@ test('a multi-line key is rejected before anything is written', async () => {
   assert.equal(h.spawned.length, 0);
 });
 
-test('missing mcp-remote exits 2 with the install hint', async () => {
-  const h = base({ exists: () => false });
+test('missing mcp-remote is installed first, and exits 2 with the hint when that fails', async () => {
+  let installs = 0;
+  const h = base({ exists: () => false, install: async () => { installs += 1; } });
   assert.equal(await main(h.deps), 2);
   assert.match(h.errs.join(''), /install-deps\.sh/);
+  assert.equal(installs, 1);
 });
 
 test('a spawn error exits 2, names mcp-remote and still clears the header file', async () => {
